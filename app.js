@@ -104,6 +104,7 @@ for(let z=0;z<n;z++){let name=dec.decode(b.slice(j+46,j+46+u(j+28))),a=l(j+42),k
 const schema={Overview:'TCMOne|Amount INR|Basis',Batches:'Batch ID|Name|Mentor|Start time|End time|From|Through|Folder|Notes|Recordings',Students:'Student ID|Batch ID|Name|Fee|Discount|Due date|Enrolled|Progress %|Feedback|Net fee|Received|Balance|Course|Course details|Review',Receipts:'Student ID|Date|Amount|Note|Student',Classes:'Batch ID|Date|Status|Mentor|Topic|Notes|Recording',Agreements:'Mentor|Model|Rate|From|Through',Payouts:'Mentor|Date|Amount|Note',Expenses:'Category|Date|Amount|Note',Tasks:'Batch ID|Student ID|Task|Due|Completed|Feedback',Actions:'Action ID|Done',Earnings:'Mentor|Date|Basis|Earned',Mentors:'Mentor|Completed|Earned|Paid|Balance',PriorClasses:'Mentor|Course|Through|Classes|Rate',Assets:'Adjustment|Emergency target|Other earmarks|Checked on|Bank amount|Purpose|Book balance|Available|Monthly EMI|Personal limit|TCMOne marketing|Month|EMI remaining|Personal remaining|Marketing remaining|Salary due|Shortfall'}
 const personalTypes=['Personal EMI','Personal spending'],brandTypes=['Ads','Meta Ads','Promotion','Brand marketing']
 const budgetFormulas=['TEXT(TODAY(),"yyyy-mm")',...['I','J','K'].map((c,i)=>'MAX(0,'+c+'2-'+(i===2?brandTypes:[personalTypes[i]]).map(n=>'SUMIFS(Expenses!C:C,Expenses!A:A,"'+n+'",Expenses!B:B,L2&"*")').join('-')+')'),'SUMIF(Mentors!E:E,">0")','MAX(0,B2+C2+SUM(M2:P2)-G2)']
+budgetFormulas[1]='IF(L2<"2027-01",0,'+budgetFormulas[1]+')'
 function tables(){
 let pay=a=>a.map(r=>[r.ref,r.date,+r.amount,r.note]),e=earnings(),f=x=>({formula:x})
 return [
@@ -193,7 +194,7 @@ function monthlyPlan(month=today.slice(0,7)){
  const a=data.assets,monthly=data.costs.filter(r=>r.date.startsWith(month)),spent=names=>round(sum(monthly.filter(r=>names.includes(r.ref))))
  const net=round(sum(data.receipts)-sum(data.payroll)-sum(data.costs)),balance=round(net+Number(a.offset))
  const salary=round(allNames().reduce((total,name)=>total+Math.max(0,sum(earnings().filter(x=>x.name===name))-sum(data.payroll.filter(x=>x.ref===name))),0))
- const lines=[['Mentor dues',salary,0],['Personal EMI',+a.emi,spent([personalTypes[0]])],['Personal spending',+a.personal,spent([personalTypes[1]])],['Emergency fund',+a.reserve,0],['TCMOne marketing',+a.brand,spent(brandTypes)],['Other commitments',+a.planned,0]]
+ const lines=[['Mentor dues',salary,0],['Personal EMI',month<'2027-01'?0:+a.emi,spent([personalTypes[0]])],['Personal spending',+a.personal,spent([personalTypes[1]])],['Emergency fund',+a.reserve,0],['TCMOne marketing',+a.brand,spent(brandTypes)],['Other commitments',+a.planned,0]]
  let room=balance
  const buckets=lines.map(([name,target,used])=>{
  const left=round(Math.max(0,target-used)),held=round(Math.min(left,Math.max(room,0)))
@@ -221,6 +222,7 @@ function budgetCard(t){
  '<p class=sub>Fees collected this month '+money(t.received)+' · Undated receipts in total balance only '+money(sum(data.receipts.filter(r=>!r.date)))+'</p>'+
  join(t.buckets.map(({name,target,used,left,held},i)=>{
  if(!target&&!used&&i===5)return ''
+ if(i===1&&today.slice(0,7)<'2027-01')return '<div class=budgetline><div class=grow><b>Personal EMI</b><small>No December installment · Next in January 2027</small></div><div class=held><b>'+money(a.emi)+'</b><small>Next EMI</small></div></div>'
  const action=i===1&&left?btn('Record EMI',act(()=>recordBudget(personalTypes[0],left,'Monthly EMI')),'outline'):i===2||i===4?btn('Add spend',act(()=>recordBudget(i===2?personalTypes[1]:'Meta Ads')),'outline'):i===0?btn('Mentors','go(10)','link'):''
  return '<div class="budgetline"><div class=grow><b>'+name+'</b><small>'+(i===0?'Outstanding ':i===3||i===5?'Target ':'Spent '+money(used)+' of ')+money(target)+'</small><div class=bar><i style="width:'+Math.min(100,100*(used+held)/(target||1))+'%"></i></div>'+(used>target?'<small class=danger>Over by '+money(used-target)+'</small>':held<left?'<small class=danger>Short by '+money(round(left-held))+'</small>':'')+'</div><div class=held><b>'+money(held)+'</b><small>Set aside</small></div>'+action+'</div>'
  }))+'<small>Funds are allocated in the order shown. Ads, Meta Ads, Promotion and Brand marketing use the TCMOne budget. Personal payments reduce cash only. Emergency funds stay protected until you change the target. No bank transfers or automatic debits.</small>')
@@ -300,7 +302,7 @@ for(const event of ['pointerdown','keydown','scroll'])addEventListener(event,act
 addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
 addEventListener('beforeunload',e=>{if(saving||cloud.pending){e.preventDefault();e.returnValue=''}})
 
-const cloud={id:'',token:'',expiry:0,head:null,pending:0,queue:Promise.resolve(),issue:'',label(){return this.issue|| (this.pending?'Saving to Google Sheets…':this.head&&Date.now()<this.expiry?'Google Sheets · Synced':'Local only · Connect Google Sheets')}}
+const cloud={id:'',token:'',expiry:0,head:null,pending:0,queue:Promise.resolve(),issue:'',label(){return this.issue|| (this.pending?'Saving to Google Sheets…':this.head&&Date.now()<this.expiry?(handle?'Excel + Google Sheets · Synced':'Google Sheets · Synced'):handle?'Excel connected · Google Sheets off':'Local only · Connect Google Sheets')}}
 function showSync(msg=''){
  cloud.issue=msg
  const el=document.getElementById('cloudState')
