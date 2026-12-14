@@ -21,9 +21,9 @@ function save(){
  normalize();const json=JSON.stringify(data)
  saving++
  writes=writes.then(()=>persist(json)).catch(()=>{alert('Save failed or another tab changed records. Export a backup before reloading.');document.getElementById('lock').textContent='Save failed'}).finally(()=>saving--)
- modal.close();render();syncBook()
+ modal.close();render();syncBook();queueCloud()
 }
-const names=['Dashboard','Batches','Students','Calendar','Tasks','Payments','Follow-ups','Excel', 'Batch details','Finance','Mentors','Expenses','Assets'],batchIcon=i=>tile([11,14,13,12,12][i]||1,[0,2,3,1,4][i%5]),pick=d=>{sel=d;render()},navDate=n=>btn(icon(n<0?9:10),act(()=>pick(add(sel,n))),'round').replace('<button','<button aria-label="'+(n<0?'Previous':'Next')+'"')
+const names=['Dashboard','Batches','Students','Calendar','Tasks','Payments','Follow-ups','Sheets & Excel', 'Batch details','Finance','Mentors','Expenses','Assets'],batchIcon=i=>tile([11,14,13,12,12][i]||1,[0,2,3,1,4][i%5]),pick=d=>{sel=d;render()},navDate=n=>btn(icon(n<0?9:10),act(()=>pick(add(sel,n))),'round').replace('<button','<button aria-label="'+(n<0?'Previous':'Next')+'"')
 function sessionRow(b,i,d){return row(esc(b.name)+'<small>'+clock(b.time)+' – '+clock(b.end)+' · '+esc(b.mentor)+'</small>',act(()=>session(i,d)),tag(status(b,d)),batchIcon(i))}
 function schedule(){
 let start=add(sel,-((day(sel)+6)%7)),off=day(sel)===1,d=off?add(sel,1):sel
@@ -47,8 +47,8 @@ function link(url,name){return /^https?:\/\//i.test(url)?'<a target=_blank rel=n
 function detail(b,i){let d=next(b),list=people().filter(x=>x.i===i)
 return '<div class=stack>'+box(headingRow('Schedule',btn('Edit batch','batch(current)','link'))+'<p class=sub>'+esc(b.mentor)+' · Tue – Sun · '+clock(b.time)+' – '+clock(b.end)+' IST</p>'+(status(b,today)==='Off'?'<p class=notice>Today · No class</p>':sessionRow(b,i,today))+(d?row('Next class · '+fmt(d),act(()=>session(i,d)),icon(10)):'')+row('Class history & holidays','go(3)',icon(3))+'<div class="flex wrap">'+link(b.folder?'https://drive.google.com/drive/folders/'+b.folder:'','Course folder')+link(b.notes,'Notes')+link(b.rec,'Recordings')+'</div>'+join(Object.keys(b.sessions).sort().reverse().map(k=>row(k+' · '+esc(b.sessions[k].status),act(()=>session(i,k)),icon(10))+'<div>'+link(b.sessions[k].notes,'Notes')+link(b.sessions[k].rec,'Recording')+'</div>')))+box(headingRow('Students ('+list.length+')',btn('Add student','student(current)','link'))+roster(list))+box(headingRow('Tasks',btn('Assign task','task(current)','link'))+(taskRows(data.tasks.filter(t=>t.i===i))||empty('No tasks assigned')))+'</div>'}
 function render(){actions=[];let b=B()[current];document.querySelector('nav').innerHTML=join([0,12,11,9,1,2,3,4,5,10,6,7].map(i=>i===8?"":btn(icon(i===12?5:i)+names[i],'go('+i+')',i===(page===8?1:page)?'active':'')))
-document.querySelector('main').innerHTML='<header><div>'+(page===8?btn('All batches','go(1)','link'):'')+'<h1>'+esc(page===8?b.name:names[page])+'</h1><div class=muted>'+fmt(today,{weekday:'long',day:'numeric',month:'long',year:'numeric'})+' · IST</div></div><div class=flex>'+(page===0?btn(icon(3)+'Calendar','go(3)','outline'):'')+(page===0?btn(icon(7)+' Excel','go(7)','outline') : page===7||page>8?'':btn(icon(8)+([1,0].includes(page)?'Add batch':[2,5,8].includes(page)?'Add student':'Assign task'),[1,0].includes(page)?'batch()':[2,5,8].includes(page)?'student(current,null,page!==8)':'task(0,null,true)','primary'))+'</div></header>'+[
-dashboard,()=>box(join(B().map((b,i)=>row(esc(b.name)+'<small>'+(b.time?clock(b.time)+' IST':'Unscheduled')+' · '+esc(b.mentor)+' · '+b.students.length+' students</small>', 'go(8,'+i+')',icon(10),batchIcon(i))))),()=>box(roster(people())),calendar,()=>box(taskRows(data.tasks)||empty('No tasks assigned yet')),()=>reviewSummary()+box(headingRow('Record payment',btn('Add receipt','entry(0)','primary')))+ledger(0)+box(headingRow('Estimated dues',money(people().reduce((a,{s})=>a+due(s),0)))+'<small>Unverified fees are excluded. Select a student to update payments.</small>'+roster(people())),()=>followList(),()=>excelPanel()+box(headingRow('Local backup')+'<p>Downloaded backups contain readable private data. Keep them secure. Export a private copy before switching devices or clearing browser data.</p><br>'+btn('Export JSON','download()','primary')+'<br><br><label>Restore backup<input type=file accept=".json" onchange="restore(this)"></label>'),()=>detail(b,current),finance,mentors,expenses,assets][page]()}
+document.querySelector('main').innerHTML='<div class="flex spread wrap" style="margin-bottom:12px"><button class=link onclick="go(7)" id=cloudState>'+esc(cloud.label)+'</button></div><header><div>'+(page===8?btn('All batches','go(1)','link'):'')+'<h1>'+esc(page===8?b.name:names[page])+'</h1><div class=muted>'+fmt(today,{weekday:'long',day:'numeric',month:'long',year:'numeric'})+' · IST</div></div><div class=flex>'+(page===0?btn(icon(3)+'Calendar','go(3)','outline'):'')+(page===0?btn(icon(7)+' Sheets','go(7)','outline') : page===7||page>8?'':btn(icon(8)+([1,0].includes(page)?'Add batch':[2,5,8].includes(page)?'Add student':'Assign task'),[1,0].includes(page)?'batch()':[2,5,8].includes(page)?'student(current,null,page!==8)':'task(0,null,true)','primary'))+'</div></header>'+[
+dashboard,()=>box(join(B().map((b,i)=>row(esc(b.name)+'<small>'+(b.time?clock(b.time)+' IST':'Unscheduled')+' · '+esc(b.mentor)+' · '+b.students.length+' students</small>', 'go(8,'+i+')',icon(10),batchIcon(i))))),()=>box(roster(people())),calendar,()=>box(taskRows(data.tasks)||empty('No tasks assigned yet')),()=>reviewSummary()+box(headingRow('Record payment',btn('Add receipt','entry(0)','primary')))+ledger(0)+box(headingRow('Estimated dues',money(people().reduce((a,{s})=>a+due(s),0)))+'<small>Unverified fees are excluded. Select a student to update payments.</small>'+roster(people())),()=>followList(),()=>cloudPanel()+excelPanel()+box(headingRow('Local backup')+'<p>Downloaded backups contain readable private data. Keep them secure. Export a private copy before switching devices or clearing browser data.</p><br>'+btn('Export JSON','download()','primary')+'<br><br><label>Restore backup<input type=file accept=".json" onchange="restore(this)"></label>'),()=>detail(b,current),finance,mentors,expenses,assets][page]()}
 const field=(label,k,v='',type='text',attrs='')=>'<label>'+label+'<input name="'+k+'" type="'+type+'" value="'+esc(v)+'" '+attrs+'></label>',select=(label,k,opts,v)=>'<label>'+label+'<select name='+k+'>'+join(opts.map(([a,b])=>'<option value="'+esc(a)+'" '+(a==v?'selected':'')+'>'+esc(b)+'</option>'))+'</select></label>',pair=(a,b)=>'<div class=fields>'+a+b+'</div>',batchSelect=i=>select('Batch','i',B().map((b,j)=>[j,b.name]),i),resources=b=>field('Notes link','notes',b.notes,'url')+field('Recording link','rec',b.rec,'url')
 function form(title,html,cb,remove){modal.innerHTML='<form>'+headingRow(esc(title),btn(icon(15),'modal.close()','round').replace('<button','<button aria-label="Close"'))+html+'<div class="flex spread">'+(remove?btn('Remove','', 'danger'):btn('Cancel','modal.close()'))+'<button class=primary>Save changes</button></div></form>';if(remove)modal.querySelector('.danger').onclick=()=>{if(confirm('Remove this record and its individual assignments?')){remove();save()}};modal.querySelector('form').onsubmit=e=>{e.preventDefault();let v=Object.fromEntries(new FormData(e.target));if(Object.values(v).some(x=>x&&!x.trim()))return alert('Please remove blank spaces.');if(cb(v)!==false)save()};modal.showModal()}
 function batch(i){let b=B()[i]||{start:today,mentor:'Unassigned'};form(i==null?'Add batch':'Edit batch',field('Batch name','name',b.name,'text','required')+field('Mentor','mentor',b.mentor,'text','required')+pair(field('Starts at · IST','time',b.time,'time','required'),field('Ends at · IST','end',b.end,'time','required'))+pair(field('First day','start',b.start,'date','required'),field('Last day (optional)','until',b.until,'date'))+'<small>Tuesday to Sunday · Monday off</small>'+resources(b),v=>{if(v.time>=v.end||v.until&&v.until<v.start){alert('Check the start and end.');return false}if(i==null)B().push({...v,students:[],sessions:{}});else Object.assign(b,v)})}
@@ -121,6 +121,8 @@ async function decodeBook(file){
 let xml=await unzip(file),parse=s=>new DOMParser().parseFromString(s,'application/xml'),ss=Array.from(parse(xml['xl/sharedStrings.xml']||'<sst/>').querySelectorAll('si'),x=>x.textContent)
 let sheets=Object.values(schema).map((h,i)=>{if(i>=12&&!xml['xl/worksheets/sheet'+(i+1)+'.xml'])return [];let rows=Array.from(parse(xml['xl/worksheets/sheet'+(i+1)+'.xml']).querySelectorAll('row'),r=>{let a=h.split('|').fill('');for(let c of r.querySelectorAll('c')){let v=c.querySelector('v')?.textContent||'',t=c.getAttribute('t');a[c.getAttribute('r').charCodeAt(0)-65]=t==='s'?ss[v]:t==='inlineStr'?c.textContent:v}return a})
 let cols=rows.shift()?.join('|');if(cols!==h&&!(i===2&&cols===h.split('|').slice(0,12).join('|')+'|||'))throw Error('Headers');return rows.filter(r=>r.some(Boolean))})
+return fromRows(sheets)}
+function fromRows(sheets){
 let [,bs,students,receipts,classes,rates,payroll,costs,tasks,checks]=sheets
 let check=x=>{if(!x)throw Error('Invalid data')},valid=d=>/^\d{4}-\d\d-\d\d$/.test(d)&&date(d).toISOString().startsWith(d),num=x=>Number.isFinite(+x)&&+x>=0
 let b=bs.sort((a,b)=>a[0]-b[0]).map(([k,name,mentor,time,end,start,until,folder,notes,rec],i)=>{check(+k===i+1&&name&&mentor&&((!time&&!end)||[time,end].every(x=>/^([01]\d|2[0-3]):[0-5]\d$/.test(x))&&time<end)&&valid(start)&&(!until||valid(until)&&until>=start));return {name,mentor,time,end,start,until,folder,notes,rec,students:[],sessions:{}}})
@@ -210,7 +212,7 @@ async function persist(json){
  if(localStorage.getItem(key)!==raw)throw Error('Conflict')
  const result=packed(new Uint8Array([...iv,...new Uint8Array(bytes)]));localStorage.setItem(key,result);raw=result
 }
-async function lockApp(){document.body.style.visibility='hidden';await writes;await chain;location.reload()}
+async function lockApp(){document.body.style.visibility='hidden';await writes;await chain;await cloud.queue;location.reload()}
 let timer
 function activity(){if(sessionKey){clearTimeout(timer);timer=setTimeout(lockApp,15*60000)}}
 function migrate(x){
@@ -225,7 +227,7 @@ async function unlock(email,password,bytes){
  if(raw)data=JSON.parse(dec.decode(await unseal(k,unpack(raw))))
  else if(old){data=JSON.parse(old);normalize();data=mergeRecords(initial).draft}
  else data=initial
- migrate(data);normalize();sessionKey=k
+ migrate(data);normalize();sessionKey=k;cloud.id=dec.decode(await unseal(k,unpack('6sV9ZYFOQM1yWH6z/6HibTurn5zOBXvkyGIuXTrIfhHAm38yZzlPRJ5ShlK/+PSQw31GSsVNKlxEpCuD2QMnnjnZcRChgeDw')))
  if(!raw)await persist(JSON.stringify(data))
  if(old&&!localStorage.getItem(legacy+'-before-merge'))localStorage.removeItem(legacy)
  if(old&&localStorage.getItem(legacy+'-before-merge')){
@@ -243,10 +245,142 @@ document.querySelector('#sign').onsubmit=async e=>{
  const res=await fetch('records.bin?v=assets1',{cache:'no-store'})
  if(!res.ok)throw Error('Download failed')
  await unlock(f.elements.email.value,f.elements.password.value,new Uint8Array(await res.arrayBuffer()))
- f.reset();render();document.getElementById('gate').hidden=true;document.body.classList.remove('locked');activity()
+ f.reset();render();if(localStorage.getItem('tcm-sheets-client'))loadIdentity().catch(()=>{});document.getElementById('gate').hidden=true;document.body.classList.remove('locked');activity()
  }catch(err){sessionKey=null;data=null;error.textContent=err.name==='OperationError'?'Unable to unlock. Check your email and password.':'Could not load records. Check your connection and browser storage.'}
  finally{button.disabled=false;button.textContent='Unlock dashboard'}
 }
 for(const event of ['pointerdown','keydown','scroll'])addEventListener(event,activity)
 addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
-addEventListener('beforeunload',e=>{if(saving){e.preventDefault();e.returnValue=''}})
+addEventListener('beforeunload',e=>{if(saving||cloud.pending){e.preventDefault();e.returnValue=''}})
+
+const cloud={id:'',token:'',expiry:0,head:null,pending:0,queue:Promise.resolve(),issue:'',label(){return this.issue|| (this.pending?'Saving to Google Sheets…':this.head&&Date.now()<this.expiry?'Google Sheets · Synced':'Local only · Connect Google Sheets')}}
+function showSync(msg=''){
+ cloud.issue=msg
+ const el=document.getElementById('cloudState')
+ if(el)el.textContent=cloud.label()
+}
+function cloudPanel(){
+ const client=localStorage.getItem('tcm-sheets-client')||''
+ return box(headingRow('Google Sheets',link('https://docs.google.com/spreadsheets/d/'+cloud.id+'/edit','Open sheet'))+
+ '<p class=sub>Sign in with the Google account that owns the workbook. Sync runs while this tab is open and authorized. Reconnect after sign-out or expiry.</p><br>'+
+ (cloud.token?btn('Disconnect','disconnectCloud()','outline'):btn('Connect Google','connectCloud()','primary'))+
+ '<details '+(!client?'open':'')+'><summary style="margin:16px 0;cursor:pointer">Google setup</summary><p class=muted>Enable the Google Sheets API and use a Web OAuth client with this authorized JavaScript origin</p><p style="overflow-wrap:anywhere">'+esc(location.origin)+'</p>'+field('Web client ID (public ID only)','googleClient',client,'text','id=googleClient placeholder="…apps.googleusercontent.com"')+'<br>'+btn('Save client ID','saveClient()','outline')+'<small>Never enter a client secret. Store the same public client ID on each device. Google authorization permits access to spreadsheets. This app uses only the linked workbook.</small></details>')+'<br>'
+}
+function saveClient(){
+ const v=document.getElementById('googleClient').value.trim()
+ if(!/^[0-9]+-[a-z0-9-]+\.apps\.googleusercontent\.com$/i.test(v))return alert('Enter a valid Google Web OAuth client ID.')
+ localStorage.setItem('tcm-sheets-client',v);disconnectCloud();loadIdentity().catch(()=>showSync('Google sign-in unavailable'))
+}
+function disconnectCloud(){
+ cloud.token='';cloud.head=null;cloud.expiry=0;showSync();if(page===7)render()
+}
+function loadIdentity(){
+ if(window.google?.accounts?.oauth2)return Promise.resolve()
+ return new Promise((resolve,reject)=>{const el=document.createElement('script');el.src='https://accounts.google.com/gsi/client';el.onload=resolve;el.onerror=reject;document.head.append(el)})
+}
+function connectCloud(){
+ const client_id=localStorage.getItem('tcm-sheets-client')
+ if(!client_id)return alert('Save a Web client ID in Google setup first.')
+ if(!window.google?.accounts?.oauth2){loadIdentity().then(()=>showSync('Ready · Click Connect Google again')).catch(()=>showSync('Could not load Google sign-in'));return}
+ google.accounts.oauth2.initTokenClient({client_id,scope:'https://www.googleapis.com/auth/spreadsheets',include_granted_scopes:false,
+ error_callback:()=>showSync('Sign-in cancelled · Local only'),callback:async r=>{
+ if(!r.access_token)return showSync('Google authorization required')
+ cloud.token=r.access_token;cloud.expiry=Date.now()+(Number(r.expires_in)-60)*1000
+ try{showSync('Checking spreadsheet…');const local=tables(),remote=await readCloud()
+ if(!sameRows(local,tables()))throw Error('Local data changed. Reconnect.')
+ if(sameRows(local,remote.rows)){cloud.head=remote;showSync();render()}
+ else chooseVersion(remote)
+ }catch(err){pauseSync(err)}
+ }}).requestAccessToken()
+}
+function pauseSync(err){
+ disconnectCloud();showSync('Sync paused · '+(err?.message||'Reconnect Google')+' · Saved locally')
+}
+async function sheetAPI(path,body){
+ if(!cloud.token||Date.now()>=cloud.expiry)throw Error('Reconnect Google')
+ const res=await fetch('https://sheets.googleapis.com/v4/spreadsheets/'+cloud.id+path,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+cloud.token,...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined,cache:'no-store'})
+ if(!res.ok)throw Error('Google Sheets '+res.status+' · Check account and permissions')
+ return res.json()
+}
+const tabNames=Object.keys(schema)
+function canonical(rows){return JSON.stringify(rows.map((a,i)=>[0,10,11].includes(i)?[]:(i===2?[...a].sort((x,y)=>String(x[0]).localeCompare(String(y[0]))):a).map(r=>schema[tabNames[i]].split('|').map((_,j)=>i===2&&j>=9&&j<=11||i===13&&j>=6?'':String(r[j]??'')))))}
+const sameRows=(a,b)=>canonical(a)===canonical(b)
+async function readCloud(){
+ const q=new URLSearchParams({valueRenderOption:'UNFORMATTED_VALUE',dateTimeRenderOption:'SERIAL_NUMBER'})
+ for(const n of tabNames)q.append('ranges',"'"+n+"'!A:"+String.fromCharCode(64+schema[n].split('|').length))
+ const result=await sheetAPI('/values:batchGet?'+q)
+ let rows=result.valueRanges.map(({values},i)=>{
+ const n=tabNames[i],h=schema[n].split('|')
+ if(!values||values[0].join('|')!==schema[n])throw Error('Check columns in '+n)
+ return values.slice(1).map(r=>h.map((_,j)=>{
+ let v=r[j]??''
+ if(typeof v==='number'&&['Date','Due date','Enrolled','Due','From','Through','Checked on'].includes(h[j]))v=add('1899-12-30',Math.round(v))
+ if(typeof v==='number'&&['Start time','End time'].includes(h[j]))v=new Date(Math.round(v*1440)*60000).toISOString().slice(11,16)
+ return String(v)
+ }))
+ })
+ let parsed=fromRows(structuredClone(rows))
+ return {rows,parsed}
+}
+function chooseVersion(remote){
+ const snapshot=tables(),a=remote.parsed
+ showSync('Different records · Choose a version')
+ form('Choose a version','<p>Google Sheets and this browser differ. Compare both before replacing either copy.</p><p>Google Sheets · '+a.b.flatMap(b=>b.students).length+' students · '+money(sum(a.receipts))+' received · '+money(sum(a.costs))+' spent</p><p>This browser · '+people().length+' students · '+money(sum(data.receipts))+' received · '+money(sum(data.costs))+' spent</p>'+btn('Download local backup','exportBook()','outline')+select('Which records should both devices use?','choice',[['','Choose…'],['remote','Sheet replaces this browser'],['local','This browser replaces sheet records']],''),
+ v=>{if(!v.choice||!sameRows(snapshot,tables())||!confirm('Replace the selected destination and start sync?'))return false
+ localStorage.setItem(key+'-before-cloud',raw);cloud.head=remote;showSync()
+ if(v.choice==='remote'){data=remote.parsed;current=0;period=''}
+ })
+ modal.querySelector('button[type=button]').addEventListener('click',disconnectCloud)
+}
+function cellValue(v){
+ if(v==null||v==='')return {}
+ if(typeof v==='object'&&typeof v.formula==='string')return {userEnteredValue:{formulaValue:'='+v.formula}}
+ return {userEnteredValue:typeof v==='number'?{numberValue:v}:{stringValue:String(v)}}
+}
+function requestsFor(meta,old,nowRows){
+ const requests=[]
+ for(let i=1;i<tabNames.length;i++){
+ const n=tabNames[i],p=meta.sheets.find(x=>x.properties.title===n)?.properties
+ if(!p)throw Error('Missing tab '+n)
+ const width=schema[n].split('|').length
+ const len=Math.max(old[i].length,nowRows[i].length)
+ if(!len)continue
+ if(len+1>p.gridProperties.rowCount)requests.push({appendDimension:{sheetId:p.sheetId,dimension:'ROWS',length:len+1-p.gridProperties.rowCount}})
+ for(let j=0;j<len;j++){
+ const current=nowRows[i][j]||[],previous=old[i][j]||[]
+ if(i!==2&&i!==10&&i!==11&&i!==13&&Array.from({length:width},(_,k)=>String(previous[k]??'')===String(current[k]??'')).every(Boolean))continue
+ requests.push({updateCells:{start:{sheetId:p.sheetId,rowIndex:j+1,columnIndex:0},rows:[{values:Array.from({length:width},(_,k)=>cellValue(current[k]))}],fields:'userEnteredValue'}})
+ }
+ }
+ const overview=meta.sheets.find(s=>s.properties.title==='Overview').properties.sheetId
+ requests.push({updateCells:{start:{sheetId:overview,rowIndex:11,columnIndex:1},rows:[{values:[cellValue({formula:'SUMIF(Students!O2:O,"",Students!L2:L)'})]}],fields:'userEnteredValue'}})
+ return requests
+}
+function queueCloud(){
+ if(!cloud.head)return
+ const snapshot=tables(),auth=cloud.token
+ cloud.pending++;showSync()
+ cloud.queue=cloud.queue.then(async()=>{
+ if(!cloud.head||cloud.token!==auth)return
+ const meta=await sheetAPI('?fields=sheets(properties(sheetId,title,gridProperties(rowCount)))')
+ const fresh=await readCloud()
+ if(!sameRows(fresh.rows,cloud.head.rows))throw Error('Sheet changed. Compare on reconnect')
+ if(cloud.token!==auth)return
+ if(!sameRows(snapshot,fresh.rows)){
+ await sheetAPI(':batchUpdate',{requests:requestsFor(meta,fresh.rows,snapshot)})
+ const after=await readCloud()
+ if(!sameRows(snapshot,after.rows))throw Error('Verify sheet changes')
+ cloud.head=after
+ }
+ }).catch(pauseSync).finally(()=>{cloud.pending--;showSync(cloud.issue)})
+}
+setInterval(async()=>{
+ if(!cloud.head||cloud.pending||saving||modal.open||document.hidden)return
+ const previous=cloud.head
+ try{
+ const currentCloud=await readCloud()
+ if(previous!==cloud.head||cloud.pending||saving||modal.open||sameRows(previous.rows,currentCloud.rows))return
+ if(!sameRows(tables(),previous.rows))throw Error('Local edits detected')
+ cloud.head=currentCloud;data=currentCloud.parsed;current=0;period='';page=page===8?1:page;normalize();await persist(JSON.stringify(data));render()
+ }catch(e){pauseSync(e)}
+},60000)
