@@ -47,8 +47,8 @@ function taskRows(list){return join(list.map(t=>row(esc(t.title)+'<small>'+esc(w
 function link(url,name){return /^https?:\/\//i.test(url)?'<a target=_blank rel=noopener href="'+esc(url)+'">'+name+'</a> ':''}
 function detail(b,i){let d=next(b),list=people().filter(x=>x.i===i),events=official.events.filter(e=>calendarMatch(b,e)&&e.date>=today)
 return '<div class=stack>'+box(headingRow('Schedule',btn('Edit batch','batch(current)','link'))+'<p class=sub>'+esc(b.mentor)+' · '+(calendarCovers(today)?'Google Calendar is authoritative':'Local time estimate · '+clock(b.time)+' – '+clock(b.end)+' IST')+'</p>'+(calendarCovers(today)?(events.length?events.slice(0,8).map(eventRow).join(''):empty('No upcoming confirmed classes in loaded calendar')):status(b,today)==='Off'?'<p class=notice>Today · No class</p>':sessionRow(b,i,today))+(!calendarCovers(today)&&d?row('Next class · '+fmt(d),act(()=>session(i,d)),icon(10)):'')+row('Class history & holidays','go(3)',icon(3))+'<div class="flex wrap">'+link(b.folder?'https://drive.google.com/drive/folders/'+b.folder:'','Course folder')+link(b.notes,'Notes')+link(b.rec,'Recordings')+'</div>'+join(Object.keys(b.sessions).sort().reverse().map(k=>row(k+' · '+esc(b.sessions[k].status),act(()=>session(i,k)),icon(10))+'<div>'+link(b.sessions[k].notes,'Notes')+link(b.sessions[k].rec,'Recording')+'</div>')))+box(headingRow('Students ('+list.length+')',btn('Add student','student(current)','link'))+roster(list))+box(headingRow('Tasks',btn('Assign task','task(current)','link'))+(taskRows(data.tasks.filter(t=>t.i===i))||empty('No tasks assigned')))+'</div>'}
-function render(){actions=[];const tabs=[[0,'Home',0],[1,'Batches',1],[11,'Kharcha',5],[3,'Calendar',3],[-1,'More',12]]
-document.querySelector('#tabs').innerHTML=join(tabs.map(([i,title,k])=>btn(icon(k)+title,i<0?'moreMenu()':'go('+i+')',(i===(page===8?1:page)||i===-1&&![0,1,3,8,11].includes(page))?'active':'')))
+function render(){actions=[];const tabs=[[0,'Home',0],[1,'Batches',1],[13,'Leads',2],[11,'Kharcha',5],[3,'Calendar',3],[-1,'More',12]]
+document.querySelector('#tabs').innerHTML=join(tabs.map(([i,title,k])=>btn(icon(k)+title,i<0?'moreMenu()':'go('+i+')',(i===(page===8?1:page)||i===-1&&![0,1,3,8,11,13].includes(page))?'active':'')))
 let b=B()[current];document.querySelector('nav').innerHTML=join([0,13,12,11,9,1,2,3,4,5,10,6,7].map(i=>i===8?"":btn(icon(i===13?2:i===12?5:i)+names[i],'go('+i+')',i===(page===8?1:page)?'active':'')))
 document.querySelector('main').innerHTML='<div class="flex spread wrap" style="margin-bottom:12px"><button class=link onclick="go(7)" id=cloudState>'+esc(cloud.label())+'</button></div><header><div>'+(page===8?btn('All batches','go(1)','link'):'')+'<h1>'+esc(page===8?b.name:names[page])+'</h1><div class=muted>'+fmt(today,{weekday:'long',day:'numeric',month:'long',year:'numeric'})+' · IST</div></div><div class=flex>'+(page===0?btn(icon(3)+'Calendar','go(3)','outline desktop'):'')+(page===0?btn(icon(7)+' Sheets','go(7)','outline desktop') : page===7||page>8?'':btn(icon(8)+([1,0].includes(page)?'Add batch':[2,5,8].includes(page)?'Add student':'Assign task'),[1,0].includes(page)?'batch()':[2,5,8].includes(page)?'student(current,null,page!==8)':'task(0,null,true)','primary'))+'</div></header>'+[
 dashboard,()=>box(join(B().map((b,i)=>row(esc(b.name)+'<small>'+(b.time?clock(b.time)+' IST':'Unscheduled')+' · '+esc(b.mentor)+' · '+b.students.length+' students</small>', 'go(8,'+i+')',icon(10),batchIcon(i))))),()=>box(roster(people())),calendar,()=>box(taskRows(data.tasks)||empty('No tasks assigned yet')),()=>filterBar()+reviewSummary()+box(headingRow('Record payment',btn('Add receipt','entry(0)','primary')))+ledger(0)+box(headingRow('Estimated dues',money(people().reduce((a,{s})=>a+due(s),0)))+'<small>Unverified fees are excluded. Select a student to update payments.</small>'+roster(people())),()=>followList(),()=>cloudPanel()+calendarControls()+excelPanel()+box(headingRow('Local backup')+'<p>Downloaded backups contain readable private data. Keep them secure. Export a private copy before switching devices or clearing browser data.</p><br>'+btn('Export JSON','download()','primary')+'<br><br><label>Restore backup<input type=file accept=".json" onchange="restore(this)"></label>'),()=>detail(b,current),finance,mentors,expenses,assets,leadCRM][page]()}
@@ -165,7 +165,7 @@ function exportBook(){let a=document.createElement('a');a.href=URL.createObjectU
 function syncBook(){if(!handle)return;let h=handle,book=workbook();chain=chain.then(async()=>{if(h!==handle)return;if((await h.getFile()).lastModified!==stamp)throw Error();let w=await h.createWritable();await w.write(book);await w.close();stamp=(await h.getFile()).lastModified;message='Saved to '+h.name;if(page===7)render()}).catch(()=>{handle=null;message='Disconnected';alert('Workbook changed or locked. Changes saved in browser only. Export a copy before reloading.');render()})}
 async function loadBook(file,h=null){if(!file)return;try{let x=await decodeBook(file);if(!confirm('Load '+x.b.length+' batches and '+x.b.flatMap(b=>b.students).length+' students? This replaces browser records. Export current data first if needed.'+(h?' Future edits rewrite this workbook including its formatting.':'')))return;handle=null;data=x;normalize();period='';current=0;message='Imported '+file.name;save();handle=h;stamp=file.lastModified;render()}catch{alert('Use a TCMOne workbook with unchanged headers, valid IDs, amounts and ISO dates. No import completed.')}}
 async function attach(){try{let [h]=await showOpenFilePicker({types:[{description:'Excel',accept:{'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':['.xlsx']}}]});if(await h.requestPermission({mode:'readwrite'})!=='granted')throw Error();await loadBook(await h.getFile(),h)}catch(e){if(e.name!=='AbortError')alert('Use Import and Download in this browser.')}}
-function excelPanel(){return box(headingRow('Add student records')+'<p class=sub>Merge a TCMOne workbook without replacing your classes or tasks. Existing payments are never added twice.</p><label>Merge Excel records<input type=file accept=".xlsx" onchange="mergeFile(this.files[0])"></label>')+'<br>'+box(headingRow('Excel workbook',tag(handle?'Connected':'Local mode'))+'<p class=sub>'+esc(message)+'</p><p>Use your TCMOne .xlsx file. Import replaces this browser’s records. Download after edits to move data to another device.</p><br><div class="flex wrap">'+btn('Download Excel','exportBook()','primary')+(handle?btn('Disconnect',act(()=>{handle=null;message='Disconnected';render()}),'outline'):window.showOpenFilePicker?btn('Connect Excel file','attach()','outline'):'')+'</div><br><label>Import Excel copy<input type=file accept=".xlsx" onchange="loadBook(this.files[0])"></label><p class=sub>On supported desktop browsers, Connect imports the file and saves each change to it until reload. Close Excel first. Reconnect after reopening the site. Keep IDs, tab order and headers intact. Enter dates as YYYY-MM-DD text. Reports regenerate on export.</p>')+'<br>'}
+function excelPanel(){return box(headingRow('Import latest Excel',link('https://docs.google.com/spreadsheets/d/'+cloud.id+'/export?format=xlsx','Download private workbook'))+'<p class=sub>Download the master workbook, then merge new leads, batches and students without replacing existing records.</p><label>Merge Excel records<input type=file accept=".xlsx" onchange="mergeFile(this.files[0])"></label>')+'<br>'+box(headingRow('Excel workbook',tag(handle?'Connected':'Local mode'))+'<p class=sub>'+esc(message)+'</p><p>Use your TCMOne .xlsx file. Import replaces this browser’s records. Download after edits to move data to another device.</p><br><div class="flex wrap">'+btn('Download Excel','exportBook()','primary')+(handle?btn('Disconnect',act(()=>{handle=null;message='Disconnected';render()}),'outline'):window.showOpenFilePicker?btn('Connect Excel file','attach()','outline'):'')+'</div><br><label>Import Excel copy<input type=file accept=".xlsx" onchange="loadBook(this.files[0])"></label><p class=sub>On supported desktop browsers, Connect imports the file and saves each change to it until reload. Close Excel first. Reconnect after reopening the site. Keep IDs, tab order and headers intact. Enter dates as YYYY-MM-DD text. Reports regenerate on export.</p>')+'<br>'}
 setInterval(()=>{if(sessionKey&&!modal.open&&today!==now().slice(0,10)){today=sel=now().slice(0,10);render()}},30000)
 function mergeRecords(x){
 let draft=structuredClone(data),skipped=[],added=0,updated=0
@@ -196,8 +196,8 @@ for(let b of x.b){
 async function mergeFile(file,automatic=false){
  if(!file)return
  try{
- let x=await decodeBook(file),{draft,added,updated,skipped}=mergeRecords(x)
- if(!automatic&&!confirm('Merge prior classes and payouts for new mentors. Add '+added+' students and update '+updated+' empty fee records? Existing payments and classes will be preserved.'))return
+ let x=await decodeBook(file),{draft,added,updated,skipped}=mergeRecords(x);let leads=0;for(const l of x.leads||[]){if(draft.leads.some(o=>o.id===l.id||o.phone===l.phone))continue;let student=l.student?draft.b.flatMap(b=>b.students).find(s=>s.id===l.student)?.id:'';if(l.student&&(!student||draft.leads.some(o=>o.student===student))){skipped.push('Converted lead needs review');continue}draft.leads.push({...l,student});leads++}
+ if(!automatic&&!confirm('Merge prior classes and payouts for new mentors. Add '+added+' students, '+leads+' leads and update '+updated+' empty fee records? Existing payments and classes will be preserved.'))return
  if(automatic&&data.importedUxDec14){go(9);return}
  if(automatic)draft.importedUxDec14=true
  if(raw)localStorage.setItem(key+'-before-merge',raw)
@@ -320,7 +320,7 @@ for(const event of ['pointerdown','keydown','scroll'])addEventListener(event,act
 addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
 addEventListener('beforeunload',e=>{if(saving||cloud.pending){e.preventDefault();e.returnValue=''}})
 
-const cloud={id:'',token:'',expiry:0,head:null,pending:0,queue:Promise.resolve(),issue:'',label(){return this.issue|| (this.pending?'Saving to Google Sheets…':this.head&&Date.now()<this.expiry?(handle?'Excel + Google Sheets · Synced':'Google Sheets · Synced'):handle?'Excel connected · Google Sheets off':'Local only · Connect Google Sheets')}}
+const cloud={id:'',token:'',expiry:0,head:null,safeMode:false,pending:0,queue:Promise.resolve(),issue:'',label(){return this.issue|| (this.pending?'Saving to Google Sheets…':this.head&&Date.now()<this.expiry?(handle?'Excel + Google Sheets · Synced':'Google Sheets · Synced'):this.safeMode&&this.token&&Date.now()<this.expiry?'Google Sheet · Safe import mode':handle?'Excel connected · Google Sheets off':'Local only · Connect Google Sheets')}}
 function showSync(msg=''){
  cloud.issue=msg
  const el=document.getElementById('cloudState')
@@ -330,7 +330,7 @@ function cloudPanel(){
  const client=localStorage.getItem('tcm-sheets-client')||''
  return box(headingRow('Google Sheets',link('https://docs.google.com/spreadsheets/d/'+cloud.id+'/edit','Open sheet'))+
  '<p class=sub>Sign in with the Google account that owns the workbook. Sync runs while this tab is open and authorized. Reconnect after sign-out or expiry.</p><br>'+
- (cloud.token?btn('Disconnect','disconnectCloud()','outline'):btn('Connect Google','connectCloud()','primary'))+
+ (cloud.token&&Date.now()<cloud.expiry?btn('Disconnect','disconnectCloud()','outline')+(cloud.safeMode?btn('Reconcile full sync','connectCloud()','primary'):''):btn('Connect Google','connectCloud()','primary'))+
  '<details '+(!client?'open':'')+'><summary style="margin:16px 0;cursor:pointer">Google setup</summary><p class=muted>Enable the Google Sheets API and use a Web OAuth client with this authorized JavaScript origin</p><p style="overflow-wrap:anywhere">'+esc(location.origin)+'</p>'+field('Web client ID (public ID only)','googleClient',client,'text','id=googleClient placeholder="…apps.googleusercontent.com"')+'<br>'+btn('Save client ID','saveClient()','outline')+'<small>Never enter a client secret. Store the same public client ID on each device. Google authorization permits access to spreadsheets. This app uses only the linked workbook.</small></details>')+'<br>'
 }
 function saveClient(){
@@ -339,7 +339,7 @@ function saveClient(){
  localStorage.setItem('tcm-sheets-client',v);disconnectCloud();loadIdentity().catch(()=>showSync('Google sign-in unavailable'))
 }
 function disconnectCloud(){
- cloud.token='';cloud.head=null;cloud.expiry=0;showSync();if(page===7)render()
+ cloud.token='';cloud.head=null;cloud.safeMode=false;cloud.expiry=0;if(official.source==='sheet'){official.source='';official.events=[];official.from='';official.to='';official.issue=''}showSync();if(page===7)render()
 }
 function loadIdentity(){
  if(window.google?.accounts?.oauth2)return Promise.resolve()
@@ -352,9 +352,10 @@ function connectCloud(){
  google.accounts.oauth2.initTokenClient({client_id,scope:'https://www.googleapis.com/auth/spreadsheets',include_granted_scopes:false,
  error_callback:()=>showSync('Sign-in cancelled · Local only'),callback:async r=>{
  if(!r.access_token)return showSync('Google authorization required')
- cloud.token=r.access_token;cloud.expiry=Date.now()+(Number(r.expires_in)-60)*1000
+ cloud.token=r.access_token;cloud.head=null;cloud.safeMode=false;cloud.expiry=Date.now()+(Number(r.expires_in)-60)*1000
  try{showSync('Checking spreadsheet…');const local=tables(),remote=await readCloud()
  if(!sameRows(local,tables()))throw Error('Local data changed. Reconnect.')
+ await refreshSheetCalendar();
  if(sameRows(local,remote.rows)){cloud.head=remote;showSync();render()}
  else chooseVersion(remote)
  }catch(err){pauseSync(err)}
@@ -421,7 +422,7 @@ function chooseVersion(remote){
   const result=importMissing(remote);
   if(!confirm('Import '+result.leads+' new leads, '+result.batches+' new batches and '+result.students+' new students? Existing local records stay unchanged. Google Sheet will not be overwritten.'))return false;
   if(raw)localStorage.setItem(key+'-before-cloud',raw);
-  data=result.draft;current=0;period='';disconnectCloud();showSync('Missing records imported · Reconnect for full sync');
+  data=result.draft;current=0;period='';normalize();if(sameRows(tables(),remote.rows)){cloud.head=remote;cloud.safeMode=false;showSync()}else{cloud.head=null;cloud.safeMode=true;showSync('Missing records imported · Safe import mode')}
   if(result.notes.length)alert(result.notes.join('\n'));
   return
  }
@@ -495,7 +496,7 @@ setInterval(async()=>{
 let expenseScope='day',expenseCategory=''
 function moreMenu(){
  modal.className='menu'
- modal.innerHTML=headingRow('More',btn(icon(15),'modal.close()','round').replace('<button','<button aria-label="Close"'))+'<div class=menulist>'+join([13,2,5,9,12,10,4,6,7].map(i=>btn(icon(i===13?2:i===12?5:i)+names[i],'modal.close();go('+i+')')))+btn('Sign out','lockApp()','danger')+'</div>'
+ modal.innerHTML=headingRow('More',btn(icon(15),'modal.close()','round').replace('<button','<button aria-label="Close"'))+'<div class=menulist>'+join([2,5,9,12,10,4,6,7].map(i=>btn(icon(i===13?2:i===12?5:i)+names[i],'modal.close();go('+i+')')))+btn('Sign out','lockApp()','danger')+'</div>'
  modal.showModal()
 }
 function dailyView(){spendDay=today;expenseScope='day';expenseCategory='';go(11)}
@@ -560,15 +561,15 @@ function leadForm(l){
 }
 
 /* Official calendar read-only integration. No student details are published in the repository. */
-const official={token:'',expiry:0,events:[],from:'',to:'',issue:'',loading:false};
-const calendarCovers=d=>!!official.token&&Date.now()<official.expiry&&official.from<=d&&d<official.to;
+const official={token:'',expiry:0,events:[],from:'',to:'',issue:'',loading:false,source:''};
+const calendarCovers=d=>official.from<=d&&d<official.to&&((official.source==='sheet'&&cloud.token&&Date.now()<cloud.expiry)||(official.source==='live'&&official.token&&Date.now()<official.expiry));
 function calendarControls(){
- let connected=official.token&&Date.now()<official.expiry;
- return box(headingRow('Official Google Calendar',connected?btn('Refresh','refreshOfficial()','outline'):btn('Connect Calendar','connectOfficial()','primary'))+
+ let connected=calendarCovers(today),sheets=cloud.token&&Date.now()<cloud.expiry;
+ return box(headingRow('Official Google Calendar',connected||sheets?btn('Refresh','refreshOfficial()','outline'):btn('Connect Sheets','go(7)','primary'))+
  '<small>'+esc(official.issue||(connected?'Read-only · Confirmed Google events · IST':'Not connected · Local schedule is an estimate.'))+'</small>'+
- (connected?btn('Disconnect calendar','disconnectOfficial()','link'):'<small>Use the Google account that can read the official TCMOne calendar. Enable Google Calendar API for the same Web OAuth client in Google setup.</small>'));
+ (official.source==='live'?btn('Disconnect live calendar','disconnectOfficial()','link'):'<small>Connect your private Google Sheet to load its daily CalendarSync snapshot. Direct Calendar connection is optional.</small>')+btn('Connect live Calendar','connectOfficial()','link'));
 }
-function disconnectOfficial(){official.token='';official.events=[];official.from='';official.to='';official.issue='';render()}
+function disconnectOfficial(){official.token='';official.source='';official.events=[];official.from='';official.to='';official.issue='';if(cloud.token&&Date.now()<cloud.expiry)refreshSheetCalendar();else render()}
 function connectOfficial(){
  const client_id=localStorage.getItem('tcm-sheets-client');
  if(!client_id){go(7);alert('Save the Google Web OAuth client ID in Google setup, then connect Calendar.');return}
@@ -582,7 +583,7 @@ function connectOfficial(){
 }
 function istParts(v){const t=new Date(Date.parse(v)+19800000).toISOString();return [t.slice(0,10),t.slice(11,16)]}
 async function refreshOfficial(){
- if(!official.token||Date.now()>=official.expiry){disconnectOfficial();return}
+ if(!official.token||Date.now()>=official.expiry){if(cloud.token&&Date.now()<cloud.expiry)return refreshSheetCalendar();disconnectOfficial();return}
  if(official.loading)return;
  const auth=official.token,from=add(sel.slice(0,7)+'-01',-7),to=add(add(sel.slice(0,7)+'-01',32).slice(0,7)+'-01',7);
  official.loading=true;official.issue='Loading official class schedule…';render();
@@ -600,7 +601,7 @@ async function refreshOfficial(){
    const [date,time]=istParts(e.start.dateTime),[,end]=istParts(e.end.dateTime);
    return {id:e.id,date,time,end,title:e.summary,meet:e.hangoutLink||'',url:e.htmlLink||''}
   });
-  official.from=from;official.to=to;official.issue='Updated '+clock(now().slice(11,16))+' IST · '+official.events.length+' confirmed classes';
+  official.source='live';official.from=from;official.to=to;official.issue='Updated '+clock(now().slice(11,16))+' IST · '+official.events.length+' confirmed classes';
  }catch(e){if(official.token===auth){official.from='';official.to='';official.events=[];official.issue=e.message||'Calendar sync failed'}}
  finally{official.loading=false;if(sessionKey)render()}
 }
@@ -625,4 +626,35 @@ function officialCalendar(){
  let first=sel.slice(0,8)+'01',end=new Date(Date.UTC(+sel.slice(0,4),+sel.slice(5,7),0)).getUTCDate();
  return calendarControls()+'<div class=grid>'+box(headingRow(fmt(sel,{month:'long',year:'numeric'}),'<div class=flex>'+btn('Previous',act(()=>officialPick(add(first,-1))),'outline')+btn('Today',act(()=>officialPick(today)),'link')+btn('Next',act(()=>officialPick(add(first,end))),'outline')+'</div>')+'<div class=cal>'+join('Mo Tu We Th Fr Sa Su'.split(' ').map(x=>'<small>'+x+'</small>'))+'<div></div>'.repeat((day(first)+6)%7)+join(Array.from({length:end},(_,i)=>{let d=add(first,i);return btn(i+1+'<small>'+officialDay(d).length+' live</small>',act(()=>officialPick(d)),d===sel?'selected':'')}))+'</div>')+box(headingRow(fmt(sel,{weekday:'long',day:'numeric',month:'short'}))+(officialDay(sel).map(eventRow).join('')||empty('No confirmed classes'))+taskRows(data.tasks.filter(t=>t.date===sel)))+'</div>';
 }
-setInterval(()=>{if(sessionKey&&official.token&&Date.now()<official.expiry&&!document.hidden&&!modal.open)refreshOfficial()},300000);
+setInterval(()=>{if(sessionKey&&(official.token&&Date.now()<official.expiry||cloud.token&&Date.now()<cloud.expiry)&&!document.hidden&&!modal.open)refreshOfficial()},300000);
+
+async function refreshSheetCalendar(){
+ if(!cloud.token||Date.now()>=cloud.expiry)return;
+ if(official.source==='live'&&official.token&&Date.now()<official.expiry)return;
+ const auth=cloud.token;
+ try{
+  const q=new URLSearchParams({valueRenderOption:'FORMATTED_VALUE'});q.append('ranges','CalendarSync!A:H');q.append('ranges','CalendarSync!J1:L2');
+  const response=await sheetAPI('/values:batchGet?'+q),[events,meta]=response.valueRanges.map(v=>v.values||[]);
+  if(auth!==cloud.token)return;
+  if(events[0]?.join('|')!=='Event ID|Calendar title|Date IST|Start IST|End IST|Meet link|Calendar event link|Status'||meta[0]?.join('|')!=='Window start (inclusive)|Window end (exclusive)|Last successful sync UTC'||!meta[1]||!/^\d{4}-\d\d-\d\d$/.test(meta[1][0])||!/^\d{4}-\d\d-\d\d$/.test(meta[1][1])||!Number.isFinite(Date.parse(meta[1][2])))throw Error('CalendarSync headers or metadata invalid');
+  const [from,to,stamp]=meta[1];if(from>=to)throw Error('CalendarSync window invalid');
+  const rows=events.slice(1).filter(r=>r[0]).map(r=>{const [id,title,date,time,end,meet='',url='',status]=r;if(status!=='confirmed'||!id||!title||!/^\d{4}-\d\d-\d\d$/.test(date)||!/^\d\d:\d\d$/.test(time)||!/^\d\d:\d\d$/.test(end)||date<from||date>=to)throw Error('Invalid CalendarSync event');return {id,title,date,time,end,meet,url}});
+  if(new Set(rows.map(e=>e.id)).size!==rows.length)throw Error('Duplicate CalendarSync event');
+  official.source='sheet';official.events=rows;official.from=from;official.to=to;
+  official.issue='Private Sheet snapshot · '+new Date(Date.parse(stamp)).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})+' IST'+(Date.now()-Date.parse(stamp)>36*3600000?' · Stale, check sync task':'');
+ }catch(e){if(auth===cloud.token&&official.source!=='live'){official.source='';official.from='';official.to='';official.events=[];official.issue=e.message||'Calendar Sheet read failed'}}
+ finally{if(sessionKey&&!modal.open)render()}
+}
+let mergePolling=false;
+setInterval(async()=>{
+ if(!sessionKey||!cloud.safeMode||!cloud.token||Date.now()>=cloud.expiry||document.hidden||modal.open||saving||mergePolling)return;
+ const auth=cloud.token;mergePolling=true;
+ try{
+  const remote=await readCloud();
+  if(auth!==cloud.token||!cloud.safeMode||modal.open||saving)return;
+  const result=importMissing(remote);
+  if(result.leads||result.batches||result.students){if(raw)localStorage.setItem(key+'-before-cloud',raw);data=result.draft;normalize();await persist(JSON.stringify(data));render();}
+  showSync('Google Sheet · Safe import mode'+(result.notes.length?' · Review conflicts':''));
+ }catch(e){showSync('Safe import paused · '+e.message)}
+ finally{mergePolling=false}
+},60000);
