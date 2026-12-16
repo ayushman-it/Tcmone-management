@@ -15,7 +15,7 @@ const paths=[
 'M6 6l12 12 M18 6L6 18']
 const icon=i=>'<svg aria-hidden=true viewBox="0 0 24 24"><path d="'+paths[i]+'"/></svg>',colors=[['#e9f0ff','#3065eb'],['#f1eaff','#8551df'],['#ddf7ef','#0b9878'],['#fff0df','#e6801b'],['#ffe9f0','#d74682']],tile=(i,c)=>'<span class=tile style="--bg:'+colors[c][0]+';--ink:'+colors[c][1]+'">'+icon(i)+'</span>',esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;'),id=()=>crypto.randomUUID(),join=a=>a.join(''),money=n=>'₹'+Number(n).toLocaleString('en-IN',{minimumFractionDigits:Number.isInteger(Number(n))?0:2,maximumFractionDigits:2}),now=()=>new Date(Date.now()+19800000).toISOString(),date=d=>new Date(d+'T00:00Z'),add=(d,n)=>new Date(+date(d)+86400000*n).toISOString().slice(0,10),day=d=>date(d).getUTCDay(),fmt=(d,o={day:'numeric',month:'short'})=>date(d).toLocaleDateString('en-GB',{...o,timeZone:'UTC'}),clock=t=>!t?'Unscheduled':(+t.slice(0,2)%12||12)+t.slice(2)+(+t.slice(0,2)<12?' AM':' PM'),btn=(label,action,c='')=>'<button type=button class="'+c+'" onclick="'+action+'">'+label+'</button>',headingRow=(a,b='')=>'<div class="flex spread wrap"><h2>'+a+'</h2>'+b+'</div>',box=s=>'<section class=box>'+s+'</section>',empty=s=>'<div class=empty>'+s+'</div>',tag=s=>'<span class="tag '+(['Completed','Paid'].includes(s)?'green':['Holiday','Pending','Partial','Unverified'].includes(s)?'orange':'')+'">'+s+'</span>',row=(a,b,c='',x='')=>btn(x+'<div class=grow>'+a+'</div>'+c,b,'row')
 let today=now().slice(0,10),sel=today,page=0,current=0,actions=[],key='tcmone-secure-v2',raw=null,data,sessionKey,writes=Promise.resolve(),saving=0
-const B=()=>data.b,people=()=>B().flatMap((b,i)=>b.students.map(s=>({s,i}))),due=s=>s.fee===''?0:+s.fee-Number(s.discount||0)-Number(s.paid),payment=s=>s.review?'Review':s.fee===''?'Unverified':due(s)?+s.paid?'Partial':'Pending':'Paid',status=(b,d)=>!b.time||day(d)===1||d<b.start||b.until&&d>b.until?'Off':b.sessions[d]?.status||'Scheduled',next=(b,d=today)=>{if(!b.time)return;if(d<b.start)d=b.start;while(!b.until||d<=b.until){if(status(b,d)==='Scheduled'&&(d!==today||b.end>now().slice(11,16)))return d;d=add(d,1)}},act=f=>'actions['+(actions.push(f)-1)+']()',go=(p,i=0)=>{page=p;current=i;sel=today;render();scrollTo(0,0)},modal=document.querySelector('dialog')
+const B=()=>data.b,people=()=>B().flatMap((b,i)=>b.students.map(s=>({s,i}))),due=s=>s.fee===''?0:+s.fee-Number(s.discount||0)-Number(s.paid),payment=s=>s.review?'Review':s.fee===''?'Unverified':due(s)?+s.paid?'Partial':'Pending':'Paid',status=(b,d)=>!b.time||day(d)===1||d<b.start||b.until&&d>b.until?'Off':b.sessions[d]?.status||'Scheduled',next=(b,d=today)=>{if(!b.time)return;if(d<b.start)d=b.start;while(!b.until||d<=b.until){if(status(b,d)==='Scheduled'&&(d!==today||b.end>now().slice(11,16)))return d;d=add(d,1)}},act=f=>'actions['+(actions.push(f)-1)+']()',go=(p,i=0)=>{page=p;current=i;sel=today;render();scrollTo(0,0);if([0,3,8].includes(p)&&official.token&&Date.now()<official.expiry&&!calendarCovers(today))refreshOfficial()},modal=document.querySelector('dialog')
 function save(){
  if(!sessionKey)return
  normalize();const json=JSON.stringify(data)
@@ -26,8 +26,9 @@ function save(){
 const names=['Dashboard','Batches','Students','Calendar','Tasks','Payments','Follow-ups','Sheets & Excel', 'Batch details','Finance','Mentors','Kharcha','Assets','Leads'],batchIcon=i=>tile([11,14,13,12,12][i]||1,[0,2,3,1,4][i%5]),pick=d=>{sel=d;render()},navDate=n=>btn(icon(n<0?9:10),act(()=>pick(add(sel,n))),'round').replace('<button','<button aria-label="'+(n<0?'Previous':'Next')+'"')
 function sessionRow(b,i,d){return row(esc(b.name)+'<small>'+clock(b.time)+' – '+clock(b.end)+' · '+esc(b.mentor)+'</small>',act(()=>session(i,d)),tag(status(b,d)),batchIcon(i))}
 function schedule(){
+if(calendarCovers(sel))return officialSchedule();
 let start=add(sel,-((day(sel)+6)%7)),off=day(sel)===1,d=off?add(sel,1):sel
-return box(headingRow('Class schedule','<div class=flex>'+navDate(-7)+'<b style="font-size:14px">'+fmt(sel,{month:'long',year:'numeric'})+'</b>'+navDate(7)+'</div>')+'<div class=week>'+join(Array.from({length:7},(_,i)=>{let t=add(start,i);return btn('<small>'+fmt(t,{weekday:'short'})+'</small>'+date(t).getUTCDate(),act(()=>pick(t)),t===sel?'selected':'')}))+'</div>'+(off?'<div class=notice>Monday off · Classes run Tuesday to Sunday</div>':'')+headingRow('<span class=sub>'+(d===today?'Today':d===add(today,1)?'Tomorrow':fmt(d,{weekday:'long'}))+' · '+fmt(d)+' · IST</span>',sel!==today?btn('Today','pick(today)','link'):'')+(join(B().map((b,i)=>({b,i})).filter(({b})=>status(b,d)!=='Off').sort((x,y)=>x.b.time.localeCompare(y.b.time)).map(({b,i})=>sessionRow(b,i,d)))||empty('No classes scheduled')))
+return box(headingRow('Local class estimate','<div class=flex>'+navDate(-7)+'<b style="font-size:14px">'+fmt(sel,{month:'long',year:'numeric'})+'</b>'+navDate(7)+'</div>')+'<div class=week>'+join(Array.from({length:7},(_,i)=>{let t=add(start,i);return btn('<small>'+fmt(t,{weekday:'short'})+'</small>'+date(t).getUTCDate(),act(()=>pick(t)),t===sel?'selected':'')}))+'</div>'+(off?'<div class=notice>Monday off · Classes run Tuesday to Sunday</div>':'')+headingRow('<span class=sub>'+(d===today?'Today':d===add(today,1)?'Tomorrow':fmt(d,{weekday:'long'}))+' · '+fmt(d)+' · IST</span>',sel!==today?btn('Today','pick(today)','link'):'')+(join(B().map((b,i)=>({b,i})).filter(({b})=>status(b,d)!=='Off').sort((x,y)=>x.b.time.localeCompare(y.b.time)).map(({b,i})=>sessionRow(b,i,d)))||empty('No classes scheduled')))
 }
 function follow(){return [...people().filter(({s})=>payment(s)!=='Paid').map(({s,i})=>({name:s.name,sub:s.review?s.review:due(s)?money(due(s))+' due'+(s.due?(s.due<today?' · Overdue ':' · ')+fmt(s.due):''):'Verify fees · '+B()[i].name,date:s.due||'9999',fn:()=>student(i,s)})),...data.tasks.filter(t=>!t.done).map(t=>({name:t.title,sub:who(t)+' · '+fmt(t.date),date:t.date,fn:()=>task(t.i,t)}))].sort((a,b)=>a.date.localeCompare(b.date))}
 function followList(n){return box(headingRow('Pending follow-ups',n?btn('View all','go(6)','link'):tag(follow().length))+(join(follow().slice(0,n).map((f,i)=>row(esc(f.name)+'<small>'+esc(f.sub)+'</small>',act(f.fn),icon(10),'<span class=tile style="border-radius:50%;width:36px;height:36px;--bg:'+colors[i%5][0]+';--ink:'+colors[i%5][1]+'">'+esc(f.name.split(' ').map(a=>a[0]).slice(0,2).join(''))+'</span>')))||empty('All caught up')))}
@@ -37,20 +38,20 @@ let tasks=data.tasks.filter(t=>t.date<=today&&(!t.done||t.date===today))
 let count=list.filter(l=>data.checks[l.k]).length+tasks.filter(t=>t.done).length,total=list.length+tasks.length
 return box(headingRow('Daily actions',btn(icon(8),'task(0,null,true)','round').replace('<button','<button aria-label="Add action"'))+'<small>'+count+' of '+total+' completed</small><div class=bar><i style="width:'+100*count/(total||1)+'%"></i></div>'+join([...tasks.map(t=>({name:t.title,t})),...list].map(({name,t,k})=>{let done=t?t.done:data.checks[k];return '<div class=row><input aria-label="Complete action" type=checkbox class=check '+(done?'checked':'')+' onchange="'+act(()=>{if(t)t.done=!done;else data.checks[k]=!done;save()})+'">'+btn(esc(name),act(()=>t?task(t.i,t):go(8,+k.split('-').pop())),done?'done':'')+'</div>'}))+(total?'':empty('No actions due today')))
 }
-function dashboard(){return cashStrip()+quick()+box(headingRow('Lead pipeline',btn('Manage leads','go(13)','link'))+'<small>'+data.leads.length+' total · '+data.leads.filter(l=>l.status==='New').length+' new · '+data.leads.filter(l=>l.status==='Converted').length+' converted</small>')+'<div class=cards>'+join([['Active batches',B().filter(b=>b.start<=today&&(!b.until||b.until>=today)).length,1,0],['Students',people().length,2,1],['Est. dues',money(people().reduce((a,{s})=>a+due(s),0)),5,3],['Open tasks',data.tasks.filter(t=>!t.done).length,4,2]].map(([a,v,i,c])=>btn(tile(i,c)+'<div>'+a+'<b>'+v+'</b></div>','go('+i+')','metric')))+'</div><div class=grid>'+schedule()+'<div class=stack>'+daily()+followList(3)+'</div></div>'}
-function calendar(){let first=sel.slice(0,8)+'01',end=new Date(Date.UTC(+sel.slice(0,4),+sel.slice(5,7),0)).getUTCDate()
-return '<div class=grid>'+box(headingRow(fmt(sel,{month:'long',year:'numeric'}),'<div class=flex>'+navDate(-date(sel).getUTCDate())+btn('Today','pick(today)','link')+navDate(end-date(sel).getUTCDate()+1)+'</div>')+'<div class=cal>'+join('Mo Tu We Th Fr Sa Su'.split(' ').map(x=>'<small>'+x+'</small>'))+'<div></div>'.repeat((day(first)+6)%7)+join(Array.from({length:end},(_,i)=>{let d=add(first,i),n=B().filter(b=>['Scheduled','Completed'].includes(status(b,d))).length;return btn(i+1+'<small>'+(day(d)===1?'Off':n+' live')+'</small>',act(()=>pick(d)),sel===d?'selected':'')}))+'</div>')+box(headingRow(fmt(sel,{weekday:'short',day:'numeric',month:'short'}))+(day(sel)===1?empty('Monday off'):join(B().map((b,i)=>status(b,sel)==='Off'?'':sessionRow(b,i,sel)))||empty('No classes'))+taskRows(data.tasks.filter(t=>t.date===sel)))+'</div>'}
+function dashboard(){return cashStrip()+quick()+(!cloud.head?box(headingRow('Import latest Google Sheet',btn('Sync records','go(7)','primary'))+'<small>Connect Google to load new leads and batches without clearing your local records.</small>'):'')+box(headingRow('Lead pipeline',btn('Manage leads','go(13)','link'))+'<small>'+data.leads.length+' total · '+data.leads.filter(l=>l.status==='New').length+' new · '+data.leads.filter(l=>l.status==='Converted').length+' converted</small>')+'<div class=cards>'+join([['Active batches',B().filter(b=>b.start<=today&&(!b.until||b.until>=today)).length,1,0],['Students',people().length,2,1],['Est. dues',money(people().reduce((a,{s})=>a+due(s),0)),5,3],['Open tasks',data.tasks.filter(t=>!t.done).length,4,2]].map(([a,v,i,c])=>btn(tile(i,c)+'<div>'+a+'<b>'+v+'</b></div>','go('+i+')','metric')))+'</div><div class=grid>'+schedule()+'<div class=stack>'+daily()+followList(3)+'</div></div>'}
+function calendar(){if(calendarCovers(sel)&&official.from<=sel.slice(0,7)+'-01'&&official.to>=add(sel.slice(0,7)+'-01',32).slice(0,7)+'-01')return officialCalendar();let first=sel.slice(0,8)+'01',end=new Date(Date.UTC(+sel.slice(0,4),+sel.slice(5,7),0)).getUTCDate()
+return calendarControls()+'<div class=grid>'+box(headingRow(fmt(sel,{month:'long',year:'numeric'}),'<div class=flex>'+navDate(-date(sel).getUTCDate())+btn('Today','pick(today)','link')+navDate(end-date(sel).getUTCDate()+1)+'</div>')+'<div class=cal>'+join('Mo Tu We Th Fr Sa Su'.split(' ').map(x=>'<small>'+x+'</small>'))+'<div></div>'.repeat((day(first)+6)%7)+join(Array.from({length:end},(_,i)=>{let d=add(first,i),n=B().filter(b=>['Scheduled','Completed'].includes(status(b,d))).length;return btn(i+1+'<small>'+(day(d)===1?'Off':n+' live')+'</small>',act(()=>pick(d)),sel===d?'selected':'')}))+'</div>')+box(headingRow(fmt(sel,{weekday:'short',day:'numeric',month:'short'}))+(day(sel)===1?empty('Monday off'):join(B().map((b,i)=>status(b,sel)==='Off'?'':sessionRow(b,i,sel)))||empty('No classes'))+taskRows(data.tasks.filter(t=>t.date===sel)))+'</div>'}
 function roster(list){return join(list.map(({s,i})=>row(esc(s.name)+'<small>'+esc(s.course||B()[i].name)+' · '+(s.progress===''?'Progress unset':s.progress+'% complete')+' · Received '+money(s.paid)+(s.review?' · '+esc(s.review):'')+(due(s)?' · '+money(due(s))+(s.due&&s.due<today?' overdue':' due'):'')+'</small>',act(()=>student(i,s)),tag(payment(s)),batchIcon(i))))||empty('No students yet')}
 function who(t){return B()[t.i].students.find(s=>s.id===t.sid)?.name||B()[t.i].name}
 function taskRows(list){return join(list.map(t=>row(esc(t.title)+'<small>'+esc(who(t))+' · '+fmt(t.date)+'</small>',act(()=>task(t.i,t)),tag(t.done?'Completed':'Pending'))))}
 function link(url,name){return /^https?:\/\//i.test(url)?'<a target=_blank rel=noopener href="'+esc(url)+'">'+name+'</a> ':''}
-function detail(b,i){let d=next(b),list=people().filter(x=>x.i===i)
-return '<div class=stack>'+box(headingRow('Schedule',btn('Edit batch','batch(current)','link'))+'<p class=sub>'+esc(b.mentor)+' · Tue – Sun · '+clock(b.time)+' – '+clock(b.end)+' IST</p>'+(status(b,today)==='Off'?'<p class=notice>Today · No class</p>':sessionRow(b,i,today))+(d?row('Next class · '+fmt(d),act(()=>session(i,d)),icon(10)):'')+row('Class history & holidays','go(3)',icon(3))+'<div class="flex wrap">'+link(b.folder?'https://drive.google.com/drive/folders/'+b.folder:'','Course folder')+link(b.notes,'Notes')+link(b.rec,'Recordings')+'</div>'+join(Object.keys(b.sessions).sort().reverse().map(k=>row(k+' · '+esc(b.sessions[k].status),act(()=>session(i,k)),icon(10))+'<div>'+link(b.sessions[k].notes,'Notes')+link(b.sessions[k].rec,'Recording')+'</div>')))+box(headingRow('Students ('+list.length+')',btn('Add student','student(current)','link'))+roster(list))+box(headingRow('Tasks',btn('Assign task','task(current)','link'))+(taskRows(data.tasks.filter(t=>t.i===i))||empty('No tasks assigned')))+'</div>'}
+function detail(b,i){let d=next(b),list=people().filter(x=>x.i===i),events=official.events.filter(e=>calendarMatch(b,e)&&e.date>=today)
+return '<div class=stack>'+box(headingRow('Schedule',btn('Edit batch','batch(current)','link'))+'<p class=sub>'+esc(b.mentor)+' · '+(calendarCovers(today)?'Google Calendar is authoritative':'Local time estimate · '+clock(b.time)+' – '+clock(b.end)+' IST')+'</p>'+(calendarCovers(today)?(events.length?events.slice(0,8).map(eventRow).join(''):empty('No upcoming confirmed classes in loaded calendar')):status(b,today)==='Off'?'<p class=notice>Today · No class</p>':sessionRow(b,i,today))+(!calendarCovers(today)&&d?row('Next class · '+fmt(d),act(()=>session(i,d)),icon(10)):'')+row('Class history & holidays','go(3)',icon(3))+'<div class="flex wrap">'+link(b.folder?'https://drive.google.com/drive/folders/'+b.folder:'','Course folder')+link(b.notes,'Notes')+link(b.rec,'Recordings')+'</div>'+join(Object.keys(b.sessions).sort().reverse().map(k=>row(k+' · '+esc(b.sessions[k].status),act(()=>session(i,k)),icon(10))+'<div>'+link(b.sessions[k].notes,'Notes')+link(b.sessions[k].rec,'Recording')+'</div>')))+box(headingRow('Students ('+list.length+')',btn('Add student','student(current)','link'))+roster(list))+box(headingRow('Tasks',btn('Assign task','task(current)','link'))+(taskRows(data.tasks.filter(t=>t.i===i))||empty('No tasks assigned')))+'</div>'}
 function render(){actions=[];const tabs=[[0,'Home',0],[1,'Batches',1],[11,'Kharcha',5],[3,'Calendar',3],[-1,'More',12]]
 document.querySelector('#tabs').innerHTML=join(tabs.map(([i,title,k])=>btn(icon(k)+title,i<0?'moreMenu()':'go('+i+')',(i===(page===8?1:page)||i===-1&&![0,1,3,8,11].includes(page))?'active':'')))
 let b=B()[current];document.querySelector('nav').innerHTML=join([0,13,12,11,9,1,2,3,4,5,10,6,7].map(i=>i===8?"":btn(icon(i===13?2:i===12?5:i)+names[i],'go('+i+')',i===(page===8?1:page)?'active':'')))
 document.querySelector('main').innerHTML='<div class="flex spread wrap" style="margin-bottom:12px"><button class=link onclick="go(7)" id=cloudState>'+esc(cloud.label())+'</button></div><header><div>'+(page===8?btn('All batches','go(1)','link'):'')+'<h1>'+esc(page===8?b.name:names[page])+'</h1><div class=muted>'+fmt(today,{weekday:'long',day:'numeric',month:'long',year:'numeric'})+' · IST</div></div><div class=flex>'+(page===0?btn(icon(3)+'Calendar','go(3)','outline desktop'):'')+(page===0?btn(icon(7)+' Sheets','go(7)','outline desktop') : page===7||page>8?'':btn(icon(8)+([1,0].includes(page)?'Add batch':[2,5,8].includes(page)?'Add student':'Assign task'),[1,0].includes(page)?'batch()':[2,5,8].includes(page)?'student(current,null,page!==8)':'task(0,null,true)','primary'))+'</div></header>'+[
-dashboard,()=>box(join(B().map((b,i)=>row(esc(b.name)+'<small>'+(b.time?clock(b.time)+' IST':'Unscheduled')+' · '+esc(b.mentor)+' · '+b.students.length+' students</small>', 'go(8,'+i+')',icon(10),batchIcon(i))))),()=>box(roster(people())),calendar,()=>box(taskRows(data.tasks)||empty('No tasks assigned yet')),()=>filterBar()+reviewSummary()+box(headingRow('Record payment',btn('Add receipt','entry(0)','primary')))+ledger(0)+box(headingRow('Estimated dues',money(people().reduce((a,{s})=>a+due(s),0)))+'<small>Unverified fees are excluded. Select a student to update payments.</small>'+roster(people())),()=>followList(),()=>cloudPanel()+excelPanel()+box(headingRow('Local backup')+'<p>Downloaded backups contain readable private data. Keep them secure. Export a private copy before switching devices or clearing browser data.</p><br>'+btn('Export JSON','download()','primary')+'<br><br><label>Restore backup<input type=file accept=".json" onchange="restore(this)"></label>'),()=>detail(b,current),finance,mentors,expenses,assets,leadCRM][page]()}
+dashboard,()=>box(join(B().map((b,i)=>row(esc(b.name)+'<small>'+(b.time?clock(b.time)+' IST':'Unscheduled')+' · '+esc(b.mentor)+' · '+b.students.length+' students</small>', 'go(8,'+i+')',icon(10),batchIcon(i))))),()=>box(roster(people())),calendar,()=>box(taskRows(data.tasks)||empty('No tasks assigned yet')),()=>filterBar()+reviewSummary()+box(headingRow('Record payment',btn('Add receipt','entry(0)','primary')))+ledger(0)+box(headingRow('Estimated dues',money(people().reduce((a,{s})=>a+due(s),0)))+'<small>Unverified fees are excluded. Select a student to update payments.</small>'+roster(people())),()=>followList(),()=>cloudPanel()+calendarControls()+excelPanel()+box(headingRow('Local backup')+'<p>Downloaded backups contain readable private data. Keep them secure. Export a private copy before switching devices or clearing browser data.</p><br>'+btn('Export JSON','download()','primary')+'<br><br><label>Restore backup<input type=file accept=".json" onchange="restore(this)"></label>'),()=>detail(b,current),finance,mentors,expenses,assets,leadCRM][page]()}
 const field=(label,k,v='',type='text',attrs='')=>'<label>'+label+'<input name="'+k+'" type="'+type+'" value="'+esc(v)+'" '+attrs+'></label>',select=(label,k,opts,v)=>'<label>'+label+'<select name='+k+'>'+join(opts.map(([a,b])=>'<option value="'+esc(a)+'" '+(a==v?'selected':'')+'>'+esc(b)+'</option>'))+'</select></label>',pair=(a,b)=>'<div class=fields>'+a+b+'</div>',batchSelect=i=>select('Batch','i',B().map((b,j)=>[j,b.name]),i),resources=b=>field('Notes link','notes',b.notes,'url')+field('Recording link','rec',b.rec,'url')
 function form(title,html,cb,remove){modal.className='';modal.innerHTML='<form>'+headingRow(esc(title),btn(icon(15),'modal.close()','round').replace('<button','<button aria-label="Close"'))+html+'<div class="flex spread">'+(remove?btn('Remove','', 'danger'):btn('Cancel','modal.close()'))+'<button class=primary>Save changes</button></div></form>';if(remove)modal.querySelector('.danger').onclick=()=>{if(confirm('Remove this record and its individual assignments?')){remove();save()}};modal.querySelector('form').onsubmit=e=>{e.preventDefault();let v=Object.fromEntries(new FormData(e.target));if(Object.values(v).some(x=>x&&!x.trim()))return alert('Please remove blank spaces.');if(cb(v)!==false)save()};modal.showModal()}
 function batch(i){let b=B()[i]||{start:today,mentor:'Unassigned'};form(i==null?'Add batch':'Edit batch',field('Batch name','name',b.name,'text','required')+field('Mentor','mentor',b.mentor,'text','required')+pair(field('Starts at · IST','time',b.time,'time','required'),field('Ends at · IST','end',b.end,'time','required'))+pair(field('First day','start',b.start,'date','required'),field('Last day (optional)','until',b.until,'date'))+'<small>Tuesday to Sunday · Monday off</small>'+resources(b),v=>{if(v.time>=v.end||v.until&&v.until<v.start){alert('Check the start and end.');return false}if(i==null)B().push({...v,students:[],sessions:{}});else Object.assign(b,v)})}
@@ -388,11 +389,43 @@ async function readCloud(){
  let parsed=fromRows(structuredClone(rows))
  return {rows,parsed}
 }
+function importMissing(remote){
+ const n=v=>String(v||'').trim().toLowerCase().replace(/\s+/g,' ');
+ const draft=structuredClone(data), studentMap=new Map(), notes=[];
+ let batches=0,students=0,leads=0;
+ for(const b of remote.parsed.b){
+  let local=draft.b.find(x=>n(x.name)===n(b.name));
+  if(!local){local={...structuredClone(b),students:[]};draft.b.push(local);batches++}
+  for(const st of b.students){
+   const matches=draft.b.flatMap(x=>x.students).filter(x=>x.id===st.id||n(x.name)===n(st.name));
+   if(matches.length===1){studentMap.set(st.id,matches[0].id);continue}
+   if(matches.length>1){notes.push('Duplicate student name: '+st.name);continue}
+   local.students.push(structuredClone(st));studentMap.set(st.id,st.id);students++;
+   for(const receipt of remote.parsed.receipts.filter(r=>r.ref===st.id))draft.receipts.push(structuredClone(receipt))
+  }
+ }
+ for(const l of remote.parsed.leads||[]){
+  if(draft.leads.some(x=>x.id===l.id||x.phone===l.phone))continue;
+  const student=l.student?studentMap.get(l.student):'';
+  if(l.student&&(!student||draft.leads.some(x=>x.student===student))){notes.push('One converted lead requires manual review');continue}
+  draft.leads.push({...structuredClone(l),student});leads++
+ }
+ return {draft,batches,students,leads,notes}
+}
 function chooseVersion(remote){
  const snapshot=tables(),a=remote.parsed
  showSync('Different records · Choose a version')
- form('Choose a version','<p>Google Sheets and this browser differ. Compare both before replacing either copy.</p><p>Google Sheets · '+a.b.flatMap(b=>b.students).length+' students · '+money(sum(a.receipts))+' received · '+money(sum(a.costs))+' spent</p><p>This browser · '+people().length+' students · '+money(sum(data.receipts))+' received · '+money(sum(data.costs))+' spent</p><p>Leads: Google Sheets '+(a.leads||[]).length+' · This browser '+data.leads.length+'. Choosing this browser preserves unmatched leads from the sheet.</p>'+btn('Download local backup','exportBook()','outline')+select('Which records should both devices use?','choice',[['','Choose…'],['remote','Sheet replaces this browser'],['local','This browser replaces sheet records']],''),
- v=>{if(!v.choice||!sameRows(snapshot,tables())||!confirm('Replace the selected destination and start sync?'))return false
+ form('Choose a version','<p>Google Sheets and this browser differ. Compare both before replacing either copy.</p><p>Google Sheets · '+a.b.flatMap(b=>b.students).length+' students · '+money(sum(a.receipts))+' received · '+money(sum(a.costs))+' spent</p><p>This browser · '+people().length+' students · '+money(sum(data.receipts))+' received · '+money(sum(data.costs))+' spent</p><p>Leads: Google Sheets '+(a.leads||[]).length+' · This browser '+data.leads.length+'. Choosing this browser preserves unmatched leads from the sheet. To keep your existing records and import only new batches, students and leads, choose Merge missing records.</p>'+btn('Download local backup','exportBook()','outline')+select('Which records should both devices use?','choice',[['','Choose…'],['remote','Sheet replaces this browser'],['merge','Merge missing records (safe import only)'],['local','This browser replaces sheet records']],''),
+ v=>{if(!v.choice||!sameRows(snapshot,tables()))return false;
+ if(v.choice==='merge'){
+  const result=importMissing(remote);
+  if(!confirm('Import '+result.leads+' new leads, '+result.batches+' new batches and '+result.students+' new students? Existing local records stay unchanged. Google Sheet will not be overwritten.'))return false;
+  if(raw)localStorage.setItem(key+'-before-cloud',raw);
+  data=result.draft;current=0;period='';disconnectCloud();showSync('Missing records imported · Reconnect for full sync');
+  if(result.notes.length)alert(result.notes.join('\n'));
+  return
+ }
+ if(!confirm('Replace the selected destination and start sync?'))return false
  let mergedLeads=[...data.leads];
  if(v.choice==='local'){
   for(const l of remote.parsed.leads||[]){
@@ -508,7 +541,7 @@ function leadCRM(){
  let q=leadQuery.toLowerCase().trim();
  let list=base.filter(l=>within(l.received)&&(!leadStatus||l.status===leadStatus)&&(!q||[l.name,l.phone,l.course,l.source,l.notes].some(v=>String(v||'').toLowerCase().includes(q))));
  let card=(name,value)=>'<div class=metric><div>'+esc(name)+'<b>'+esc(value)+'</b></div></div>';
- return '<div class=stack>'+headingRow('Admissions CRM',btn('Add lead','leadForm()','primary'))+filterBar()+box(headingRow('Lead filters')+pair(select('Source','leadSource',[['','All sources'],...sources.map(s=>[s,s])],leadSource).replace('<select','<select onchange="leadSource=this.value;render()"'),select('Status','leadStatus',[['','All statuses'],...leadStates.map(s=>[s,s])],leadStatus).replace('<select','<select onchange="leadStatus=this.value;render()"'))+field('Search phone, name or course','leadQuery',leadQuery,'search','onchange="leadQuery=this.value;render()"')+btn('Clear filters',"leadSource='';leadStatus='';leadQuery='';period='';render()",'outline'))+
+ return '<div class=stack>'+headingRow('Admissions CRM',btn('Sync leads','go(7)','outline')+btn('Add lead','leadForm()','primary'))+filterBar()+box(headingRow('Lead filters')+pair(select('Source','leadSource',[['','All sources'],...sources.map(s=>[s,s])],leadSource).replace('<select','<select onchange="leadSource=this.value;render()"'),select('Status','leadStatus',[['','All statuses'],...leadStates.map(s=>[s,s])],leadStatus).replace('<select','<select onchange="leadStatus=this.value;render()"'))+field('Search phone, name or course','leadQuery',leadQuery,'search','onchange="leadQuery=this.value;render()"')+btn('Clear filters',"leadSource='';leadStatus='';leadQuery='';period='';render()",'outline'))+
  '<div class=cards>'+card('Leads received',m.newCount)+card('Conversions',m.converted)+card('Booked fees',money(m.booked))+card('Actual collections',money(m.received))+card('Lifetime dues',money(m.due))+'</div><small>Lead counts use received dates; conversions and booked fees use conversion dates; collections use actual receipt dates. Undated payments appear only in All time. Source totals ignore status and search filters to keep accounting consistent.</small>'+
  box(headingRow('Revenue by referral source')+(join(sources.filter(s=>!leadSource||s===leadSource).map(s=>{let x=leadMetrics(data.leads.filter(l=>l.source===s));return '<div class=row><div class=grow><b>'+esc(s)+'</b><small>'+x.newCount+' leads · '+x.converted+' conversions · Booked '+money(x.booked)+'</small></div><b>'+money(x.received)+'</b></div>'}))||empty('No sources yet')))+
  box(headingRow('Leads ('+list.length+')')+(join(list.sort((a,b)=>b.received.localeCompare(a.received)).map(l=>row(esc(l.name||l.phone)+'<small>'+esc(l.phone)+' · '+esc(l.source)+' · '+esc(l.course||'Course not specified')+' · '+esc(l.received)+(l.followup?' · Follow-up '+esc(l.followup):'')+'</small>',act(()=>leadForm(l)),tag(l.status),batchIcon(1))))||empty('No matching leads')))+
@@ -525,3 +558,71 @@ function leadForm(l){
   if(l)Object.assign(l,v);else data.leads.push({...v,id:id()});
  },l&&l.status!=='Converted'?()=>{data.leads=data.leads.filter(o=>o!==l)}:null)
 }
+
+/* Official calendar read-only integration. No student details are published in the repository. */
+const official={token:'',expiry:0,events:[],from:'',to:'',issue:'',loading:false};
+const calendarCovers=d=>!!official.token&&Date.now()<official.expiry&&official.from<=d&&d<official.to;
+function calendarControls(){
+ let connected=official.token&&Date.now()<official.expiry;
+ return box(headingRow('Official Google Calendar',connected?btn('Refresh','refreshOfficial()','outline'):btn('Connect Calendar','connectOfficial()','primary'))+
+ '<small>'+esc(official.issue||(connected?'Read-only · Confirmed Google events · IST':'Not connected · Local schedule is an estimate.'))+'</small>'+
+ (connected?btn('Disconnect calendar','disconnectOfficial()','link'):'<small>Use the Google account that can read the official TCMOne calendar. Enable Google Calendar API for the same Web OAuth client in Google setup.</small>'));
+}
+function disconnectOfficial(){official.token='';official.events=[];official.from='';official.to='';official.issue='';render()}
+function connectOfficial(){
+ const client_id=localStorage.getItem('tcm-sheets-client');
+ if(!client_id){go(7);alert('Save the Google Web OAuth client ID in Google setup, then connect Calendar.');return}
+ if(!window.google?.accounts?.oauth2){loadIdentity().then(()=>{official.issue='Google sign-in ready · Click Connect Calendar again';render()}).catch(()=>alert('Could not load Google sign-in'));return}
+ google.accounts.oauth2.initTokenClient({client_id,scope:'https://www.googleapis.com/auth/calendar.events.readonly',include_granted_scopes:false,
+ error_callback:()=>{official.issue='Calendar sign-in cancelled';render()},callback:async r=>{
+ if(!r.access_token){official.issue='Calendar authorization required';render();return}
+ official.token=r.access_token;official.expiry=Date.now()+(Number(r.expires_in)-60)*1000;
+ await refreshOfficial()
+ }}).requestAccessToken();
+}
+function istParts(v){const t=new Date(Date.parse(v)+19800000).toISOString();return [t.slice(0,10),t.slice(11,16)]}
+async function refreshOfficial(){
+ if(!official.token||Date.now()>=official.expiry){disconnectOfficial();return}
+ if(official.loading)return;
+ const auth=official.token,from=add(sel.slice(0,7)+'-01',-7),to=add(add(sel.slice(0,7)+'-01',32).slice(0,7)+'-01',7);
+ official.loading=true;official.issue='Loading official class schedule…';render();
+ try{
+  let items=[],cursor='';
+  do{
+   const q=new URLSearchParams({timeMin:from+'T00:00:00+05:30',timeMax:to+'T00:00:00+05:30',singleEvents:'true',showDeleted:'false',orderBy:'startTime',timeZone:'Asia/Kolkata',maxResults:'250'});
+   if(cursor)q.set('pageToken',cursor);
+   const res=await fetch('https://www.googleapis.com/calendar/v3/calendars/'+encodeURIComponent('thecodemunk@gmail.com')+'/events?'+q,{headers:{Authorization:'Bearer '+auth},cache:'no-store'});
+   if(!res.ok)throw Error('Calendar API '+res.status+' · Check Google account, Calendar API and permissions');
+   const payload=await res.json();items.push(...(payload.items||[]));cursor=payload.nextPageToken||'';
+  }while(cursor);
+  if(official.token!==auth)return;
+  official.events=items.filter(e=>e.status==='confirmed'&&e.start?.dateTime&&e.end?.dateTime&&/TCM\s*One/i.test(e.summary||'')).map(e=>{
+   const [date,time]=istParts(e.start.dateTime),[,end]=istParts(e.end.dateTime);
+   return {id:e.id,date,time,end,title:e.summary,meet:e.hangoutLink||'',url:e.htmlLink||''}
+  });
+  official.from=from;official.to=to;official.issue='Updated '+clock(now().slice(11,16))+' IST · '+official.events.length+' confirmed classes';
+ }catch(e){if(official.token===auth){official.from='';official.to='';official.events=[];official.issue=e.message||'Calendar sync failed'}}
+ finally{official.loading=false;if(sessionKey)render()}
+}
+function eventRow(e){return '<div class=row>'+batchIcon(1)+'<div class=grow><b>'+esc(e.title)+'</b><small>'+fmt(e.date)+' · '+clock(e.time)+' – '+clock(e.end)+' IST</small></div><div>'+link(e.meet,'Join')+link(e.url,'Event')+'</div></div>'}
+function calendarMatch(b,e){
+ let n=b.name.toLowerCase(),t=e.title.toLowerCase();
+ if(n.includes('ux'))return /ux design/.test(t);
+ if(n.includes('usa'))return t.includes('usa batch');
+ if(n.includes('group'))return t.includes('evening group batch');
+ if(n.includes('ai/ml'))return t.includes('ai/ml')&&!t.includes('group');
+ if(n.includes('evening'))return t.includes('data analysis')&&!t.includes('morning')&&!t.includes('usa');
+ if(n==='data analysis')return t.includes('morning batch');
+ return t.includes(n)
+}
+function officialDay(d){return official.events.filter(e=>e.date===d)}
+function officialPick(d){sel=d;render();if(!calendarCovers(d)||official.from>d.slice(0,7)+'-01'||official.to<add(d.slice(0,7)+'-01',32).slice(0,7)+'-01')refreshOfficial()}
+function officialSchedule(){
+ let start=add(sel,-((day(sel)+6)%7));
+ return box(headingRow('Official class schedule',btn('Refresh','refreshOfficial()','link'))+'<div class=week>'+join(Array.from({length:7},(_,i)=>{let d=add(start,i);return btn('<small>'+fmt(d,{weekday:'short'})+'</small>'+date(d).getUTCDate(),act(()=>officialPick(d)),d===sel?'selected':'')}))+'</div>'+headingRow(fmt(sel,{weekday:'long',day:'numeric',month:'short'}))+(officialDay(sel).map(eventRow).join('')||empty('No confirmed classes')));
+}
+function officialCalendar(){
+ let first=sel.slice(0,8)+'01',end=new Date(Date.UTC(+sel.slice(0,4),+sel.slice(5,7),0)).getUTCDate();
+ return calendarControls()+'<div class=grid>'+box(headingRow(fmt(sel,{month:'long',year:'numeric'}),'<div class=flex>'+btn('Previous',act(()=>officialPick(add(first,-1))),'outline')+btn('Today',act(()=>officialPick(today)),'link')+btn('Next',act(()=>officialPick(add(first,end))),'outline')+'</div>')+'<div class=cal>'+join('Mo Tu We Th Fr Sa Su'.split(' ').map(x=>'<small>'+x+'</small>'))+'<div></div>'.repeat((day(first)+6)%7)+join(Array.from({length:end},(_,i)=>{let d=add(first,i);return btn(i+1+'<small>'+officialDay(d).length+' live</small>',act(()=>officialPick(d)),d===sel?'selected':'')}))+'</div>')+box(headingRow(fmt(sel,{weekday:'long',day:'numeric',month:'short'}))+(officialDay(sel).map(eventRow).join('')||empty('No confirmed classes'))+taskRows(data.tasks.filter(t=>t.date===sel)))+'</div>';
+}
+setInterval(()=>{if(sessionKey&&official.token&&Date.now()<official.expiry&&!document.hidden&&!modal.open)refreshOfficial()},300000);
