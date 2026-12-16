@@ -280,7 +280,9 @@ async function persist(json){
 }
 async function lockApp(){document.body.style.visibility='hidden';await writes;await chain;await cloud.queue;location.reload()}
 let timer
-function activity(){if(sessionKey){clearTimeout(timer);timer=setTimeout(lockApp,15*60000)}}
+// Keep authenticated records in memory on this tab; never store passwords or session keys.
+const IDLE_LOCK_MS=4*60*60*1000;
+function activity(){if(sessionKey){clearTimeout(timer);timer=setTimeout(lockApp,IDLE_LOCK_MS)}}
 function migrate(x){
  for(let b of x.b)if(b.name==='Data Analysis · Evening'&&b.time==='20:00'&&b.end==='21:00'){b.time='21:00';b.end='22:00'}
  return x
@@ -329,9 +331,9 @@ function showSync(msg=''){
 function cloudPanel(){
  const client=localStorage.getItem('tcm-sheets-client')||''
  return box(headingRow('Google Sheets',link('https://docs.google.com/spreadsheets/d/'+cloud.id+'/edit','Open sheet'))+
- '<p class=sub>Sign in with the Google account that owns the workbook. Sync runs while this tab is open and authorized. Reconnect after sign-out or expiry.</p><br>'+
+ '<p class=sub>Sign in with the Google account that owns the workbook. Sync runs while this tab is open and authorized. Google authorization can expire separately; reconnect Google without signing out of the dashboard. The dashboard locks after 4 hours of inactivity.</p><br>'+
  (cloud.token&&Date.now()<cloud.expiry?btn('Disconnect','disconnectCloud()','outline')+(cloud.safeMode?btn('Reconcile full sync','connectCloud()','primary'):''):btn('Connect Google','connectCloud()','primary'))+
- '<details '+(!client?'open':'')+'><summary style="margin:16px 0;cursor:pointer">Google setup</summary><p class=muted>Enable the Google Sheets API and use a Web OAuth client with this authorized JavaScript origin</p><p style="overflow-wrap:anywhere">'+esc(location.origin)+'</p>'+field('Web client ID (public ID only)','googleClient',client,'text','id=googleClient placeholder="…apps.googleusercontent.com"')+'<br>'+btn('Save client ID','saveClient()','outline')+'<small>Never enter a client secret. Store the same public client ID on each device. Google authorization permits access to spreadsheets. This app uses only the linked workbook.</small></details>')+'<br>'
+ '<details '+(!client?'open':'')+'><summary style="margin:16px 0;cursor:pointer">Google setup</summary><p class=muted>Enable Google Sheets API, configure OAuth consent and add your account as a test user if required. Create a Web application client ID with this authorized JavaScript origin. <a href="https://developers.google.com/workspace/sheets/api/quickstart/js" target=_blank rel=noopener>Google setup guide</a></p><p style="overflow-wrap:anywhere">'+esc(location.origin)+'</p>'+field('Web client ID (public ID only)','googleClient',client,'text','id=googleClient placeholder="…apps.googleusercontent.com"')+'<br>'+btn('Save client ID','saveClient()','outline')+'<small>Never enter a client secret. Store the same public client ID on each device. Google authorization permits access to spreadsheets. This app uses only the linked workbook.</small></details>')+'<br>'
 }
 function saveClient(){
  const v=document.getElementById('googleClient').value.trim()
